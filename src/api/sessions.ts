@@ -1,19 +1,51 @@
 import { Hono } from "hono";
 import { listSessions, capture, sendKeys, selectWindow, findWindow } from "../ssh";
 import { getAggregatedSessions, findPeerForTarget, sendKeysToPeer } from "../peers";
-import { loadConfig } from "../config";
+import { loadConfig, AGENT_CMD_RE } from "../config";
 import { curlFetch } from "../curl-fetch";
 import { processMirror } from "../commands/overview";
+import { tmux } from "../tmux";
 
 export const sessionsApi = new Hono();
+
+/** Derive agent status from pane command string. */
+function deriveStatus(cmd: string): string {
+  const lower = cmd.toLowerCase().trim();
+  if (AGENT_CMD_RE.test(lower)) return "busy";
+  if (/^(zsh|bash|sh|fish)$/.test(lower)) return "idle";
+  if (!lower) return "idle";
+  return "active";
+}
+
+/** Enrich session windows with command and status from tmux pane info. */
+async function enrichSessions(sessions: { name: string; windows: any[]; source?: string }[]) {
+  // Collect all targets
+  const targets = sessions.flatMap(s =>
+    s.windows.map((w: any) => `${s.name}:${w.index}`)
+  );
+  if (targets.length === 0) return sessions;
+
+  const cmds = await tmux.getPaneCommands(targets).catch(() => ({} as Record<string, string>));
+
+  return sessions.map(s => ({
+    ...s,
+    windows: s.windows.map((w: any) => {
+      const target = `${s.name}:${w.index}`;
+      const command = cmds[target] || "";
+      return { ...w, command, status: deriveStatus(command) };
+    }),
+  }));
+}
 
 sessionsApi.get("/sessions", async (c) => {
   const local = await listSessions();
   if (c.req.query("local") === "true") {
-    return c.json(local.map(s => ({ ...s, source: "local" })));
+    const enriched = await enrichSessions(local.map(s => ({ ...s, source: "local" as const })));
+    return c.json(enriched);
   }
   const aggregated = await getAggregatedSessions(local);
-  return c.json(aggregated);
+  const enriched = await enrichSessions(aggregated);
+  return c.json(enriched);
 });
 
 sessionsApi.get("/capture", async (c) => {

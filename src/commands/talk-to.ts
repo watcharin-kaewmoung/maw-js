@@ -1,4 +1,4 @@
-import { loadConfig } from "../config";
+import { loadConfig, AGENT_CMD_RE } from "../config";
 import { listSessions, findWindow, sendKeys, getPaneCommand } from "../ssh";
 import { runHook } from "../hooks";
 import { appendFile, mkdir } from "fs/promises";
@@ -151,7 +151,7 @@ export async function cmdTalkTo(target: string, message: string, force = false) 
   // Check if agent is running
   if (!force) {
     const cmd = await getPaneCommand(tmuxTarget);
-    const isAgent = /claude|codex|node/i.test(cmd);
+    const isAgent = AGENT_CMD_RE.test(cmd);
     if (!isAgent) {
       if (threadResult) {
         console.log(`\x1b[32m✓\x1b[0m thread #${threadResult.thread_id} updated`);

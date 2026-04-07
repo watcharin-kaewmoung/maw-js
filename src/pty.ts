@@ -30,9 +30,9 @@ export function handlePtyMessage(ws: ServerWebSocket<any>, msg: string | Buffer)
   if (typeof msg !== "string") {
     // Binary → keystroke to PTY stdin
     const session = findSession(ws);
-    if (session?.proc.stdin) {
-      session.proc.stdin.write(msg as Buffer);
-      session.proc.stdin.flush();
+    if (session?.proc.stdin && typeof session.proc.stdin !== "number") {
+      (session.proc.stdin as import("bun").FileSink).write(msg as Buffer);
+      (session.proc.stdin as import("bun").FileSink).flush();
     }
     return;
   }

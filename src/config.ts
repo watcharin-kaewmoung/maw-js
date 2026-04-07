@@ -80,7 +80,7 @@ export interface MawConfig {
   /** Agent → node mapping (e.g. { "homekeeper": "mba", "neo": "white" }) */
   agents?: Record<string, string>;
   /** MQTT broker config */
-  mqtt?: { broker: string; port?: number; wsPort?: number; clientId?: string; username?: string; password?: string; selfName?: string; selfHost?: string };
+  mqtt?: { broker: string; port?: number; wsPort?: number; clientId?: string; username?: string; password?: string; selfName?: string; selfHost?: string; embedded?: boolean };
   /** Fixed Claude session UUIDs per agent */
   sessionIds?: Record<string, string>;
   /** Path to ψ/ directory */
@@ -137,6 +137,9 @@ export function cfgLimit(key: keyof typeof D.limits): number {
 export function cfg<K extends keyof MawConfig>(key: K): MawConfig[K] {
   return loadConfig()[key] ?? (DEFAULTS as MawConfig)[key];
 }
+
+/** Matches pane commands that indicate a running AI agent (Claude, Codex, Node, or semver process). */
+export const AGENT_CMD_RE = /claude|codex|node|^\d+\.\d+\.\d+$/i;
 
 let cached: MawConfig | null = null;
 

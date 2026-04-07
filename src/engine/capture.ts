@@ -1,5 +1,6 @@
 import { capture } from "../ssh";
 import { tmux } from "../tmux";
+import { AGENT_CMD_RE } from "../config";
 import type { MawWS } from "../types";
 
 type SessionInfo = { name: string; windows: { index: number; name: string; active: boolean }[] };
@@ -79,7 +80,7 @@ export async function sendBusyAgents(ws: MawWS, sessions: SessionInfo[]) {
   const allTargets = sessions.flatMap(s => s.windows.map(w => `${s.name}:${w.index}`));
   const cmds = await tmux.getPaneCommands(allTargets);
   const busy = allTargets
-    .filter(t => /claude|codex|node/i.test(cmds[t] || ""))
+    .filter(t => AGENT_CMD_RE.test(cmds[t] || ""))
     .map(t => {
       const [session] = t.split(":");
       const s = sessions.find(x => x.name === session);

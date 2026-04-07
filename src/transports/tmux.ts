@@ -38,8 +38,9 @@ export class TmuxTransport implements Transport {
       let tmuxTarget = target.tmuxTarget;
       if (!tmuxTarget) {
         const sessions = await listSessions();
-        tmuxTarget = findWindow(sessions, target.oracle);
-        if (!tmuxTarget) return false;
+        const found = findWindow(sessions, target.oracle);
+        if (!found) return false;
+        tmuxTarget = found;
       }
 
       await sendKeys(tmuxTarget, message);

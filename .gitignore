@@ -5,6 +5,8 @@ maw.config.json
 ui-state.json
 asks.json
 .tmp/
+.env
+bun.lock
 
 # Build artifacts
 wasm-office/target/

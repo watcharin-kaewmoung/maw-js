@@ -34,15 +34,15 @@ const aedes = await Aedes.createBroker();
 // HMAC auth (same pattern as federation-auth.ts)
 if (TOKEN) {
   aedes.authenticate = (_client, username, password, callback) => {
-    if (!password) return callback(new Error("password required"), false);
+    if (!password) return callback(Object.assign(new Error("password required"), { returnCode: 4 }) as any, false);
     const pw = password.toString();
     const parts = pw.split(":");
-    if (parts.length !== 2) return callback(new Error("bad format"), false);
+    if (parts.length !== 2) return callback(Object.assign(new Error("bad format"), { returnCode: 4 }) as any, false);
     const [sig, tsStr] = parts;
     const ts = parseInt(tsStr, 10);
-    if (isNaN(ts)) return callback(new Error("bad timestamp"), false);
+    if (isNaN(ts)) return callback(Object.assign(new Error("bad timestamp"), { returnCode: 4 }) as any, false);
     const now = Math.floor(Date.now() / 1000);
-    if (Math.abs(now - ts) > 300) return callback(new Error("expired"), false);
+    if (Math.abs(now - ts) > 300) return callback(Object.assign(new Error("expired"), { returnCode: 4 }) as any, false);
     const expected = createHmac("sha256", TOKEN)
       .update(`MQTT:${username || "maw"}:${ts}`)
       .digest("hex");
@@ -50,7 +50,7 @@ if (TOKEN) {
       const ok = timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(sig, "hex"));
       callback(null, ok);
     } catch {
-      callback(new Error("auth failed"), false);
+      callback(Object.assign(new Error("auth failed"), { returnCode: 4 }) as any, false);
     }
   };
 }
@@ -73,7 +73,7 @@ wss.on("connection", (ws) => {
   const duplex = new Duplex({
     read() {},
     write(chunk, _encoding, cb) {
-      try { ws.send(chunk); cb(); } catch (e: Error) { cb(e); }
+      try { ws.send(chunk); cb(); } catch (e: any) { cb(e); }
     },
     final(cb) { ws.close(); cb(); },
   });

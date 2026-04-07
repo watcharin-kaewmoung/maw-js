@@ -4,7 +4,7 @@ import { pushCapture, pushPreviews, broadcastSessions, sendBusyAgents } from "./
 import { StatusDetector } from "./status";
 import { broadcastTeams } from "./teams";
 import { getAggregatedSessions, getPeers } from "../peers";
-import { loadConfig, buildCommand, cfgInterval, cfgLimit } from "../config";
+import { loadConfig, buildCommand, cfgInterval, cfgLimit, AGENT_CMD_RE } from "../config";
 import type { FeedEvent } from "../lib/feed";
 import type { MawWS, Handler } from "../types";
 import type { Session } from "../ssh";
@@ -102,6 +102,27 @@ export class MawEngine {
         : local;
       ws.send(JSON.stringify({ type: "sessions", sessions: all }));
       sendBusyAgents(ws, local);
+
+      // Send initial feed events for all busy agents so UI shows correct status immediately
+      const allTargets = local.flatMap(s => s.windows.map(w => ({ target: `${s.name}:${w.index}`, name: w.name, session: s.name })));
+      const cmds = await tmux.getPaneCommands(allTargets.map(a => a.target));
+      for (const a of allTargets) {
+        const cmd = (cmds[a.target] || "").toLowerCase();
+        const isAgent = AGENT_CMD_RE.test(cmd);
+        if (isAgent) {
+          const event: FeedEvent = {
+            timestamp: new Date().toISOString(),
+            oracle: a.name.replace(/-oracle$/, ""),
+            host: "local",
+            event: "PreToolUse",
+            project: a.session,
+            sessionId: "",
+            message: "working",
+            ts: Date.now(),
+          };
+          ws.send(JSON.stringify({ type: "feed", event }));
+        }
+      }
     };
     sendInitialSessions().catch(() => {});
     ws.send(JSON.stringify({ type: "feed-history", events: this.feedBuffer.slice(-cfgLimit("feedHistory")) }));

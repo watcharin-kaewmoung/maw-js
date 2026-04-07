@@ -1,5 +1,6 @@
 import { capture } from "../ssh";
 import { tmux } from "../tmux";
+import { AGENT_CMD_RE } from "../config";
 import type { FeedEvent } from "../lib/feed";
 import type { MawWS } from "../types";
 
@@ -76,7 +77,7 @@ export class StatusDetector {
     // Claude agents get status from real hooks — no capture needed.
     const needsCapture = agents.filter(a => {
       const cmd = (cmds[`${a.session}:${a.target.split(":")[1]}`] || cmds[a.target] || "").toLowerCase();
-      return !/claude|codex|node/i.test(cmd);
+      return !AGENT_CMD_RE.test(cmd);
     });
     const captures = await Promise.allSettled(
       needsCapture.map(async a => ({ target: a.target, content: await capture(a.target, 20) }))
@@ -89,18 +90,28 @@ export class StatusDetector {
     const now = Date.now();
     for (const { target, name, session } of agents) {
       const cmd = (cmds[target] || "").toLowerCase();
-      const isAgent = /claude|codex|node/i.test(cmd);
+      const isAgent = AGENT_CMD_RE.test(cmd);
       const isShell = /^(zsh|bash|sh|fish)$/.test(cmd.trim());
 
-      // Skip ALL agents running Claude — real hooks handle their status.
-      // StatusDetector only needed for: crash detection (was Claude, now shell) + idle shells.
-      if (isAgent) {
+      // For Claude agents: check if real hooks are sending feed events.
+      // If not, fall through to screen-hash detection instead of skipping.
+      const oracleName = name.replace(/-oracle$/, "");
+      const lastReal = realFeedLastSeen.get(oracleName) || 0;
+      const hasRealFeed = now - lastReal < REAL_FEED_TTL;
+
+      if (isAgent && hasRealFeed) {
+        // Real hooks active — trust them, skip screen-hash detection.
         const prev = this.state.get(target);
         this.state.set(target, { hash: prev?.hash || "", changedAt: prev?.changedAt || now, status: prev?.status || "ready", wasRunning: true });
         continue;
       }
 
-      const content = contentMap.get(target) || "";
+      // Capture screen for agents without real hooks OR non-agent panes
+      let content = contentMap.get(target) || "";
+      if (isAgent && !content) {
+        // Agent wasn't captured earlier (filtered out) — capture now
+        try { content = await capture(target, 20); } catch {}
+      }
       const hash = Bun.hash(stripStatusBar(content)).toString(36);
       const prev = this.state.get(target);
 
@@ -122,19 +133,12 @@ export class StatusDetector {
       this.state.set(target, { hash, changedAt, status, wasRunning });
 
       if (prev && status !== prev.status) {
-        // Skip synthetic events for agents with recent real feed events —
-        // real Claude Code hooks are more accurate than screen-hash polling.
-        // Still update internal state (for crash detection), just don't emit.
-        const oracleName = name.replace(/-oracle$/, "");
-        const lastReal = realFeedLastSeen.get(oracleName) || 0;
-        const hasRealFeed = now - lastReal < REAL_FEED_TTL;
-
         if (!hasRealFeed) {
           const event: FeedEvent = {
             timestamp: new Date().toISOString(),
             oracle: oracleName,
             host: "local",
-            event: status === "busy" ? "PreToolUse" : status === "ready" ? "Stop" : status === "crashed" ? "Error" : "SessionEnd",
+            event: status === "busy" ? "PreToolUse" : status === "ready" ? "Stop" : "SessionEnd",
             project: session,
             sessionId: "",
             message: status === "busy" ? "working" : status === "ready" ? "waiting" : status === "crashed" ? "crashed" : "idle",

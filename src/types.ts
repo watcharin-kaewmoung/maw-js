@@ -6,3 +6,4 @@ export type Handler = (ws: MawWS, data: any, engine: MawEngine) => void | Promis
 
 // Forward reference — resolved at runtime via engine.ts
 import type { MawEngine } from "./engine";
+export type { MawEngine };
