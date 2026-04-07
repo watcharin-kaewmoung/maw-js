@@ -38,12 +38,12 @@ triggersApi.post("/triggers/fire", async (c) => {
 
   if (!event) return c.json({ error: "event is required" }, 400);
 
-  const results = fire(event, ctx);
+  const results = await fire(event, ctx);
   return c.json({
     ok: true,
     event,
     fired: results.length,
-    results: results.map(r => ({
+    results: results.map((r: any) => ({
       action: r.action,
       ok: r.ok,
       output: r.output || null,

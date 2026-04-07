@@ -1,6 +1,6 @@
 import { sendKeys, selectWindow, ssh, getPaneCommand } from "./ssh";
 import { tmux } from "./tmux";
-import { buildCommand } from "./config";
+import { buildCommand, AGENT_CMD_RE } from "./config";
 import type { MawWS, Handler, MawEngine } from "./types";
 
 /** Run an async action with standard ok/error response */
@@ -34,7 +34,7 @@ const send: Handler = async (ws, data, engine) => {
   if (!data.force) {
     try {
       const cmd = await getPaneCommand(data.target);
-      if (!/claude|codex|node/i.test(cmd)) {
+      if (!AGENT_CMD_RE.test(cmd)) {
         ws.send(JSON.stringify({ type: "error", error: `no active Claude session in ${data.target} (running: ${cmd})` }));
         return;
       }

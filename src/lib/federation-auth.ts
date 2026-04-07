@@ -15,13 +15,17 @@ import { loadConfig } from "../config";
 
 const WINDOW_SEC = 300; // ±5 minutes
 
-/** Protected paths — write/control operations, require auth from non-loopback clients */
+/** Protected paths — write/control operations + sensitive reads, require auth from non-loopback clients */
 const PROTECTED = new Set([
   "/api/send",
   "/api/talk",
   "/api/transport/send",
   "/api/triggers/fire",
   "/api/worktrees/cleanup",
+  "/api/capture",
+  "/api/mirror",
+  "/api/config",
+  "/api/triggers",
 ]);
 
 /** POST-only protected (GET is public for UI, POST needs auth) */
@@ -99,9 +103,10 @@ export function federationAuth(): MiddlewareHandler {
     if (!isProtected(path, c.req.method)) return next();
 
     // Check if loopback (local CLI / browser on same machine)
-    const clientIp = c.req.header("x-forwarded-for")?.split(",")[0].trim()
-      || c.req.header("x-real-ip")
-      || (c.env as any)?.server?.requestIP?.(c.req.raw)?.address;
+    // SECURITY: prefer actual socket IP over headers to prevent X-Forwarded-For spoofing
+    const clientIp = (c.env as any)?.server?.requestIP?.(c.req.raw)?.address
+      || c.req.header("x-forwarded-for")?.split(",")[0].trim()
+      || c.req.header("x-real-ip");
 
     if (isLoopback(clientIp)) return next();
 

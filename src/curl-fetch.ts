@@ -44,7 +44,7 @@ export async function curlFetch(url: string, opts?: {
   return curlSpawn(url, opts, headers);
 }
 
-async function nativeFetch(url: string, opts: typeof curlFetch extends (u: string, o?: infer O) => any ? O : never, headers: Record<string, string>): Promise<CurlResponse> {
+async function nativeFetch(url: string, opts: { method?: string; body?: string; timeout?: number } | undefined, headers: Record<string, string>): Promise<CurlResponse> {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), opts?.timeout || 10000);
@@ -63,7 +63,7 @@ async function nativeFetch(url: string, opts: typeof curlFetch extends (u: strin
   }
 }
 
-async function curlSpawn(url: string, opts: typeof curlFetch extends (u: string, o?: infer O) => any ? O : never, headers: Record<string, string>): Promise<CurlResponse> {
+async function curlSpawn(url: string, opts: { method?: string; body?: string; timeout?: number } | undefined, headers: Record<string, string>): Promise<CurlResponse> {
   const timeoutSec = Math.ceil((opts?.timeout || 10000) / 1000);
   const args = ["curl", "-sf", "--max-time", String(timeoutSec)];
   if (opts?.method) args.push("-X", opts.method);
